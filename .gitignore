@@ -1,3 +1,14 @@
 __pycache__/
 *.pyc
 assignment_2_*.txt
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+*.tfvars
+*.tfvars.json
+.env
+evidence/
+reports/rendered/

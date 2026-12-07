@@ -1,0 +1,12 @@
+.git
+.github
+.terraform
+*.tf
+*.tfstate*
+*.tfplan
+reports
+evidence
+README.md
+test.ps1
+test.sh
+nginx.conf
