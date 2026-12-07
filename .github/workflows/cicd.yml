@@ -1,0 +1,73 @@
+name: Secure App CI/CD Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-deploy-verify:
+    name: Build, deploy, verify, and destroy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.2"
+
+      - name: Show tool versions
+        run: |
+          set -euxo pipefail
+          git --version
+          docker version
+          terraform version
+
+      - name: Build application image
+        run: docker build --tag secure-cicd-app:latest .
+
+      - name: Initialize and validate Terraform
+        run: |
+          set -euxo pipefail
+          terraform init -input=false
+          terraform fmt -check -recursive
+          terraform validate
+
+      - name: Plan infrastructure
+        run: terraform plan -input=false -out=tfplan
+
+      - name: Apply infrastructure
+        id: apply
+        run: terraform apply -input=false -auto-approve tfplan
+
+      - name: Verify containers, network, and application
+        run: |
+          set -euxo pipefail
+          docker ps --filter name=secure-cicd --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
+          docker network inspect secure-cicd-network --format 'network={{.Name}} attached_containers={{len .Containers}}'
+          sh test.sh
+
+      - name: Confirm Terraform idempotence
+        run: |
+          set +e
+          terraform plan -input=false -detailed-exitcode
+          plan_code=$?
+          set -e
+          if [ "$plan_code" -ne 0 ]; then
+            echo "Expected a no-change plan with exit code 0; received $plan_code."
+            exit "$plan_code"
+          fi
+          echo "PASS: the second Terraform plan reported no changes."
+
+      - name: Destroy temporary infrastructure
+        if: always() && steps.apply.outcome == 'success'
+        run: terraform destroy -input=false -auto-approve
